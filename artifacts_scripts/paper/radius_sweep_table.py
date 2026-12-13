@@ -5,7 +5,7 @@ target gap coverage percentage, the mean and median proposal gap percentile,
 and the median target gap size, over the run's topics that have books. Both
 metrics measure a proposal against existing books, so a topic with none adds
 only a vacuous 100% coverage and an undefined percentile; it is left out of
-every column, as Table III's run summaries leave it out. Among the topics that
+every column (artifacts_scripts.common.topics_with_books). Among the topics that
 remain, an undefined value is an error, not a row to skip. The best value in
 each of the four metric columns is bold, ties included.
 
@@ -29,7 +29,7 @@ from pathlib import Path
 import pandas as pd
 from omegaconf import OmegaConf
 
-from artifacts_scripts.common import latex_provenance
+from artifacts_scripts.common import latex_provenance, topics_with_books
 
 METRICS = (  # (column header, results column, statistic)
     (r"\makecell{cov.\\mean}", "gap_coverage_fraction", "mean"),
@@ -55,7 +55,7 @@ def _identity(cfg) -> tuple:
 
 def summarize(results: pd.DataFrame, radius_fraction: float) -> Row:
     """One table row from a run's per-topic results, over the topics that have books."""
-    with_books = results[results["num_books"] > 0]
+    with_books = topics_with_books(results)
     columns = sorted({column for _, column, _ in METRICS} | {"gap_size"})
     undefined = with_books[columns].isna().any(axis=1)
     if undefined.any():

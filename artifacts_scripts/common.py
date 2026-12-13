@@ -314,6 +314,18 @@ def load_results_dataframe(run_dir: Path) -> Optional[pd.DataFrame]:
         return None
 
 
+def topics_with_books(results: pd.DataFrame) -> pd.DataFrame:
+    """The rows of a run's gaps_analysis_results.csv whose topic has books.
+
+    A gap's radius is the distance to the nearest book, and both of the paper's
+    metrics measure a proposal against existing books, so a topic with none has
+    no gap to measure: its coverage is a vacuous 100% and its percentile is
+    undefined. The paper evaluates on the topics with books, and every per-topic
+    statistic goes through here so that they all count the same topics.
+    """
+    return results[results["num_books"] > 0]
+
+
 def valid_rank_fraction_mask(df: pd.DataFrame) -> pd.Series:
     if PROPOSAL_BOOK_RANK_FRACTION_COLUMN not in df.columns:
         raise KeyError(

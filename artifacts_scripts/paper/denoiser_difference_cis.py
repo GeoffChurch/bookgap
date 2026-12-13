@@ -3,7 +3,7 @@
 For every two runs that share an embedder, the per-topic difference in each
 metric (target gap coverage percentage, proposal gap percentile) over the topics
 both runs scored, within the fixed random 20 (``--topics random20``) or among all
-77 (``--topics all``): n, the mean difference, and a two-sided 95% t-interval,
+the topics with books (``--topics all``): n, the mean difference, and a two-sided 95% t-interval,
 mean +/- t(0.975, n-1) * sd / sqrt(n). Paired, because both runs score the same
 topics and topics vary far more than denoisers do; t rather than 1.96, because n
 is as small as 20.
@@ -36,7 +36,7 @@ import pandas as pd
 from omegaconf import OmegaConf
 from scipy import stats
 
-from artifacts_scripts.common import friendly_denoiser_name, friendly_embedder_name, markdown_provenance
+from artifacts_scripts.common import friendly_denoiser_name, friendly_embedder_name, markdown_provenance, topics_with_books
 from artifacts_scripts.gemma4_quantitative_sweep import TOPIC_SUBSET_RANDOM_20
 
 METRICS = {"gap_coverage_fraction": "target gap coverage %", "proposal_gap_size_percentile": "proposal gap percentile"}
@@ -48,12 +48,12 @@ LEADING = ("NONE", "LPP")
 @dataclass(frozen=True)
 class TopicSet:
     description: str
-    keep: frozenset[str] | None   # the topics compared over; None keeps every topic a run scored
+    keep: frozenset[str] | None   # the topics compared over; None keeps every topic with books a run scored
 
 
 TOPIC_SETS = {
     "random20": TopicSet("in the fixed random-20 subset", frozenset(TOPIC_SUBSET_RANDOM_20)),
-    "all": TopicSet("among all topics", None),
+    "all": TopicSet("among all topics with books", None),
 }
 
 
@@ -84,7 +84,7 @@ def paired_difference(a: dict[str, float], b: dict[str, float]) -> Difference:
 
 def read_run(run_dir: Path, topics: TopicSet) -> tuple[tuple, Run]:
     cfg = OmegaConf.load(run_dir / "experiment_config.yaml")
-    results = pd.read_csv(run_dir / "gaps_analysis_results.csv")
+    results = topics_with_books(pd.read_csv(run_dir / "gaps_analysis_results.csv"))
     if topics.keep is not None:
         results = results[results["topic_id"].isin(topics.keep)]
     scores = {m: {t: 100 * v for t, v in zip(results["topic_id"], results[m]) if not math.isnan(v)} for m in METRICS}

@@ -21,6 +21,7 @@ from artifacts_scripts.common import (
     friendly_embedder_name,
     friendly_denoiser_name,
     latex_provenance,
+    topics_with_books,
 )
 
 import pyalex
@@ -1379,7 +1380,7 @@ def load_best_run_details(
     except Exception as exc:  # pragma: no cover - defensive
         LOGGER.error("Unable to read %s: %s", csv_path, exc)
         return None, None
-    return df, csv_path
+    return topics_with_books(df), csv_path
 
 
 def prepare_best_run_table(

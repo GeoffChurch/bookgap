@@ -1,11 +1,12 @@
-"""Render the per-topic performance scatter as TikZ/pgfplots — the
-figure called for at ``paper/main.tex:666`` ("a plot showing performance
-in each of our 77 categories").
+"""Render the per-topic performance scatter as TikZ/pgfplots (not typeset in
+the paper; its output goes to paper/artifacts/unused/).
 
 X-axis: target gap coverage (%).
 Y-axis: proposal gap percentile (%).
-One dot per topic with a successful proposal. The 6 known-failure topics
-are labeled in red with clickable cross-refs into the per-topic appendix.
+One dot per topic with books (artifacts_scripts.common.topics_with_books). The
+topics failing both metrics, under FAILURE_BELOW on each (the paper's "eight
+topics failed in both metrics"), are labeled in red with clickable cross-refs
+into the per-topic appendix.
 
 Output is a ``\\input``-able .tex containing a single ``figure``
 environment. Text is real TeX (searchable, copyable).
@@ -21,12 +22,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from artifacts_scripts.common import latex_provenance, load_results_dataframe
+from artifacts_scripts.common import latex_provenance, load_results_dataframe, topics_with_books
 
-# 6 known-failure topics (see §5.1 in the paper).
-FAILURE_IDS = {
-    "T10639", "T13674", "T10215", "T13623", "T14381", "T12157",
-}
+# A topic fails when both metrics fall below this percentage. In the headline run
+# the failures reach at most 17.9% coverage and the next-worst topic has 76.8%, so
+# the count does not hinge on the exact value.
+FAILURE_BELOW = 50.0
 
 
 def main() -> None:
@@ -45,16 +46,11 @@ def main() -> None:
     # against historical multi-gap CSVs).
     df = df.drop_duplicates("topic_id", keep="first")
 
-    # proposal_gap_size_percentile is undefined (NaN/empty) for topics
-    # with 0 existing books — no empirical distribution to take a
-    # percentile of. Surface those as "skipped" rather than plotting.
-    has_pct = df["proposal_gap_size_percentile"].notna()
-    skipped = df.loc[~has_pct, "topic_id"].tolist()
-    df = df.loc[has_pct].copy()
+    df = topics_with_books(df).copy()
     df["cov_pct"] = df["gap_coverage_fraction"] * 100.0
     df["pct_pct"] = df["proposal_gap_size_percentile"] * 100.0
 
-    is_failure = df["topic_id"].isin(FAILURE_IDS)
+    is_failure = (df["cov_pct"] < FAILURE_BELOW) & (df["pct_pct"] < FAILURE_BELOW)
     successes = list(zip(df.loc[~is_failure, "cov_pct"],
                          df.loc[~is_failure, "pct_pct"]))
     failures = list(zip(df.loc[is_failure, "cov_pct"],
@@ -80,7 +76,7 @@ def main() -> None:
         "  label style={font=\\footnotesize},",
         "  axis line style={draw=gray!60},",
         "]",
-        "% Successes: 69 topics that achieved good performance on at "
+        f"% Successes: {len(successes)} topics that achieved good performance on at "
         "least one metric.",
         "\\addplot[only marks, mark=*, mark size=1.4pt,"
         " color=blue!50!black, opacity=0.7]",
@@ -90,7 +86,7 @@ def main() -> None:
         lines.append(f"    ({x:.2f}, {y:.2f})")
     lines.append("  };")
 
-    # Failures: 6 topics with clickable cross-refs into the appendix.
+    # Failures, with clickable cross-refs into the appendix.
     lines.extend([
         "% Failures: data-quality cases discussed in §5.1, labeled and "
         "linked into Appendix D.",
@@ -108,11 +104,11 @@ def main() -> None:
         "  };",
         "\\end{axis}",
         "\\end{tikzpicture}",
-        "\\caption{Per-topic performance over all 75 topics with a successful "
-        "proposal under the GIST+LPP+\\texttt{gemma4:31b} (10 articles, 5 books) run. "
+        f"\\caption{{Per-topic performance over all {len(df)} topics with books "
+        "under the GIST+LPP+\\texttt{gemma4:31b} (10 articles, 5 books) run. "
         "Each blue dot is one topic, plotted at its target gap coverage "
-        "and proposal gap percentile. The six topics labeled in red are "
-        "the data-quality failures discussed in \\Cref{sec:overall_performance} "
+        f"and proposal gap percentile. The {len(failures)} topics labeled in red are "
+        "the failures discussed in \\Cref{sec:overall_performance} "
         "(language-based or topic-misclassification clusters in the upstream "
         "OpenAlex index); each label is a hyperlink into the topic's "
         "detail page in \\Cref{appendix:per_topic_proposals}.}",
@@ -123,10 +119,7 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(lines) + "\n" + latex_provenance(__spec__.name))
     print(f"Wrote {args.output}: {len(successes)} successes + "
-          f"{len(failures)} labeled failures"
-          + (f"; skipped {len(skipped)} ({', '.join(skipped)}) "
-             f"with undefined percentile (no books in topic)"
-             if skipped else ""))
+          f"{len(failures)} labeled failures")
 
 
 if __name__ == "__main__":

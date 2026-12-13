@@ -11,6 +11,7 @@ from scipy import stats
 from artifacts_scripts.paper.book_article_separability import Heldout, per_topic_scores, topic_matched_sample
 from artifacts_scripts.paper.denoiser_difference_cis import paired_difference
 from artifacts_scripts.paper.generate_latex_tables import generate_combined_best_denoiser_table
+from artifacts_scripts.common import topics_with_books
 from artifacts_scripts.paper.radius_sweep_table import Row, render, summarize
 
 
@@ -60,6 +61,15 @@ def test_radius_row_leaves_out_topics_without_books():
     assert row.radius_fraction == 0.75
     assert [round(v, 6) for v in row.metrics] == [60.0, 60.0, 60.0, 60.0]
     assert row.gap_median == 200
+
+
+def test_topics_with_books_drops_only_bookless_topics():
+    results = _topic_results([
+        ("T1", 3, 0.50, 0.40, 100),
+        ("T2", 0, 1.00, float("nan"), 900),
+        ("T3", 1, 0.70, 0.80, 300),
+    ])
+    assert list(topics_with_books(results)["topic_id"]) == ["T1", "T3"]
 
 
 def test_radius_row_refuses_an_undefined_metric_on_a_topic_with_books():

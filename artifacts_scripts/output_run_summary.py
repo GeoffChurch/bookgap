@@ -19,6 +19,7 @@ from .common import (
     load_results_dataframe,
     load_run_metadata,
     relative_run_path,
+    topics_with_books,
     valid_rank_fraction_mask,
 )
 
@@ -54,6 +55,7 @@ def summarize_run(run_dir: Path, topic_subset: Optional[set] = None) -> Dict[int
     df = load_results_dataframe(run_dir)
     if df is None:
         return {}
+    df = topics_with_books(df)
 
     if topic_subset is not None and "topic_id" in df.columns:
         before = len(df)
