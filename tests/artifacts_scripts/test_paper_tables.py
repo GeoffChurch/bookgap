@@ -5,12 +5,13 @@ import math
 
 import numpy as np
 import pandas as pd
+import pytest
 from scipy import stats
 
 from artifacts_scripts.paper.book_article_separability import Heldout, per_topic_scores, topic_matched_sample
 from artifacts_scripts.paper.denoiser_difference_cis import paired_difference
 from artifacts_scripts.paper.generate_latex_tables import generate_combined_best_denoiser_table
-from artifacts_scripts.paper.radius_sweep_table import Row, render
+from artifacts_scripts.paper.radius_sweep_table import Row, render, summarize
 
 
 def test_paired_difference_uses_shared_topics_and_a_t_interval():
@@ -42,6 +43,32 @@ def test_radius_table_orders_by_p_and_bolds_every_best_value():
     assert body[0] == r"$1/2$ & 80.6 & \textbf{100.0} & 65.5 & 97.7 & 80 \\"
     assert body[1] == r"$9/16$ & \textbf{81.4} & \textbf{100.0} & \textbf{68.1} & \textbf{97.8} & 120 \\"
     assert "textbf" not in body[2]
+
+
+def _topic_results(rows):
+    return pd.DataFrame(rows, columns=["topic_id", "num_books", "gap_coverage_fraction",
+                                       "proposal_gap_size_percentile", "gap_size"])
+
+
+def test_radius_row_leaves_out_topics_without_books():
+    results = _topic_results([
+        ("T1", 3, 0.50, 0.40, 100),
+        ("T2", 1, 0.70, 0.80, 300),
+        ("T3", 0, 1.00, float("nan"), 900),   # no books: vacuous coverage, no percentile
+    ])
+    row = summarize(results, 0.75)
+    assert row.radius_fraction == 0.75
+    assert [round(v, 6) for v in row.metrics] == [60.0, 60.0, 60.0, 60.0]
+    assert row.gap_median == 200
+
+
+def test_radius_row_refuses_an_undefined_metric_on_a_topic_with_books():
+    results = _topic_results([
+        ("T1", 3, 0.50, 0.40, 100),
+        ("T2", 1, 0.70, float("nan"), 300),
+    ])
+    with pytest.raises(ValueError, match="T2"):
+        summarize(results, 0.75)
 
 
 def _denoiser_runs(rows):

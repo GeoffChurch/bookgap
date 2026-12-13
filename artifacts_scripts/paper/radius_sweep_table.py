@@ -2,10 +2,12 @@
 
 One row per run, ordered by the run's gap radius fraction p: the mean and median
 target gap coverage percentage, the mean and median proposal gap percentile,
-and the median target gap size, over the run's topics. Each metric skips the
-topics where it is undefined, so a topic whose proposal has no gap percentile
-still counts towards coverage. The best value in each of the four metric
-columns is bold, ties included.
+and the median target gap size, over the run's topics that have books. Both
+metrics measure a proposal against existing books, so a topic with none adds
+only a vacuous 100% coverage and an undefined percentile; it is left out of
+every column, as Table III's run summaries leave it out. Among the topics that
+remain, an undefined value is an error, not a row to skip. The best value in
+each of the four metric columns is bold, ties included.
 
 The runs must differ only in their radius fraction; anything else (embedder,
 denoiser, drop_k, prompt articles and books, topic subset) is refused, since
@@ -51,11 +53,21 @@ def _identity(cfg) -> tuple:
             tuple(cfg.gap.topic_subset) if cfg.gap.topic_subset is not None else None)
 
 
+def summarize(results: pd.DataFrame, radius_fraction: float) -> Row:
+    """One table row from a run's per-topic results, over the topics that have books."""
+    with_books = results[results["num_books"] > 0]
+    columns = sorted({column for _, column, _ in METRICS} | {"gap_size"})
+    undefined = with_books[columns].isna().any(axis=1)
+    if undefined.any():
+        raise ValueError(f"undefined metrics for topics with books: {sorted(with_books.loc[undefined, 'topic_id'])}")
+    metrics = tuple(100 * getattr(with_books[column], stat)() for _, column, stat in METRICS)
+    return Row(radius_fraction, metrics, with_books["gap_size"].median())
+
+
 def read_row(run_dir: Path) -> tuple[tuple, Row]:
     cfg = OmegaConf.load(run_dir / "experiment_config.yaml")
     results = pd.read_csv(run_dir / "gaps_analysis_results.csv")
-    metrics = tuple(100 * getattr(results[column].dropna(), stat)() for _, column, stat in METRICS)
-    return _identity(cfg), Row(float(cfg.gap.radius_fraction), metrics, results["gap_size"].dropna().median())
+    return _identity(cfg), summarize(results, float(cfg.gap.radius_fraction))
 
 
 def render(rows: list[Row]) -> str:
